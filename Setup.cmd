@@ -5,7 +5,7 @@ if not exist "%~dp0scripts\setup.ps1" (
   pause
   exit /b 1
 )
-powershell -NoProfile -File "%~dp0scripts\setup.ps1" %*
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup.ps1" %*
 set "SETUP_RESULT=%ERRORLEVEL%"
 pause
 exit /b %SETUP_RESULT%

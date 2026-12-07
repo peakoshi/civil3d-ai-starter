@@ -23,5 +23,5 @@ description: Use when the user wants a new Civil 3D command or wants to change w
 
 5. **Hand it over** using "After a build, tell the user" in AGENTS.md.
 
-6. **When they report back,** read `logs/last-run.txt` before anything else. Once it
-   works, offer to commit.
+6. **When they report back,** ask for a redacted summary. Get approval before
+   reading logs, staging or committing changes.

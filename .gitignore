@@ -10,7 +10,10 @@ logs/
 *.user
 *.suo
 
-# Civil 3D / AutoCAD lock, backup and temp files
+# Civil 3D / AutoCAD drawings, lock, backup and temp files
+*.[dD][wW][gG]
+*.[dD][xX][fF]
+*.[dD][wW][tT]
 *.dwl
 *.dwl2
 *.bak
@@ -18,5 +21,5 @@ logs/
 *.ac$
 plot.log
 
-# Personal Claude Code settings
+# Personal tool settings
 .claude/settings.local.json

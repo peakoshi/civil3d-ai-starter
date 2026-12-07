@@ -8,74 +8,63 @@ Build a release copy:
 scripts\build.cmd -c Release
 ```
 
-That makes `build\Share\MyTools-Shared.bundle`. A coworker copies that whole folder
-into `%APPDATA%\Autodesk\ApplicationPlugins` (paste the path into File Explorer's
-address bar) and restarts Civil 3D. From then on the tools load every time. The first
-time, Civil 3D asks whether to load the unsigned plug-in; they choose Always Load.
+The output is `build\<year>\Share\MyTools-Shared.bundle`. A coworker using the
+same Civil 3D year copies the whole folder into `%APPDATA%\Autodesk\ApplicationPlugins`
+with Civil 3D closed. On restart, they can review any plug-in security prompt.
+Update the entire folder when a new copy is ready. Install either the development
+loader or the shared copy on a computer to avoid duplicate commands.
 
-They need the same Civil 3D year you built for, and they don't need this repo, Claude
-or .NET. The shared copy doesn't reload itself, so send a new folder when you change
-something. Don't install it on a computer that also has this repo set up, or every
-command gets registered twice.
-
-`build\Release\MyTools.dll` on its own also works with `NETLOAD`, once per session.
-The Startup Suite in `APPLOAD` doesn't take .NET DLLs.
+`build\<year>\Release\MyTools.dll` also works with `NETLOAD`, once per session.
+Keep its extra dependencies beside it. The Startup Suite in `APPLOAD` does not
+take .NET DLLs.
 
 ## Picking the Civil 3D version
 
-The build uses the newest Civil 3D (2024 to 2027) installed on the computer. To pick
-one, put the year in `Directory.Build.props`:
+The build uses the newest supported Civil 3D it finds. To pick a year, set it in
+`Directory.Build.props`:
 
 ```xml
 <Civil3DYear>2025</Civil3DYear>
 ```
 
-Then run `Setup.cmd` again so Civil 3D gets the matching loader. 2024 builds on
-.NET Framework 4.8, 2025 and 2026 on .NET 8, 2027 on .NET 10. Civil 3D 2023 and older
-aren't supported: Autodesk doesn't publish their API as NuGet packages.
+Close Civil 3D and rerun `Setup.cmd` to install the matching loader. Each year has
+its own build output and package restore files.
 
 ## How reloading works
 
-Civil 3D can't unload a DLL, so normally every change means closing Civil 3D,
-starting it again and running NETLOAD. This repo avoids that:
+1. Setup stages a complete bundle and swaps it into
+   `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle`. It restores the old
+   bundle if the final rename fails. If setup is interrupted during the swap,
+   a subsequent install or removal recovers the parked bundle.
+2. A successful debug build publishes `build\<year>\Debug\current.txt` after
+   staging its DLL, managed dependencies and optional PDB in a versioned folder.
+3. `MYRELOAD` reads the published build into memory and validates all commands
+   before updating registrations. A rejected build leaves the previous tools
+   active when registration recovery succeeds. If Civil 3D also rejects
+   recovery, commands pause until a successful reload or restart.
+4. With `-EnableHotReload`, the loader checks for builds when a drawing is open and
+   Civil 3D is idle. Failed attempts retry after a short delay. `MYRELOAD` retries
+   immediately.
 
-1. `Setup.cmd` puts a small loader (`src/Loader`) in
-   `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle`. Civil 3D loads it at startup.
-2. The loader reads `build\Debug\MyTools.dll` into memory, so the file is never locked
-   and builds always succeed.
-3. It finds every `[CommandMethod]` and registers it under its own command group.
-4. While Civil 3D is idle it checks once a second for a newer build. When one lands
-   and no command is running, it removes the old commands and registers the new ones.
+Debug builds include a `CommandClass` marker so Civil 3D leaves command
+registration to the loader. Release builds use Civil 3D's standard registration.
+The approach follows the [DevReload](https://github.com/shtirlitsDva/DevReload) project.
 
-Debug builds include `[assembly: CommandClass(typeof(LoaderMarker))]`, which stops
-Civil 3D from registering the commands a second time when the loader reads the DLL.
-Release builds leave it out so NETLOAD works as usual.
+Loaded builds remain in memory. Close Civil 3D occasionally during long development
+sessions. With Civil 3D closed, you can delete the generated `build/` directory
+to reclaim space and then rebuild to publish a new snapshot.
 
-Each reload leaves the previous copy in memory. It's small, but restart Civil 3D
-once in a while during long sessions.
+## Visual Studio and extra packages
 
-The loader also wraps every command so an error shows up as a short message instead
-of a crash dialog, with the details in `logs\last-run.txt`.
+Open `MyTools.sln`. To stop on breakpoints, start Civil 3D and use
+**Debug > Attach to Process** in Visual Studio to attach to `acad.exe`. Build
+and use `MYRELOAD`, or wait for automatic reload if you enabled it.
 
-The approach follows what the [DevReload](https://github.com/shtirlitsDva/DevReload)
-project worked out and tested in Civil 3D.
-
-## Visual Studio
-
-Open `MyTools.sln`. To stop on breakpoints, start Civil 3D normally, then in Visual
-Studio use **Debug > Attach to Process** and pick `acad.exe`. Build with Ctrl+Shift+B;
-the loader picks up the new build as usual.
-
-## Extra packages
-
-`CopyLocalLockFileAssemblies` is on, so NuGet packages you add end up next to
-`MyTools.dll` and the loader finds them. Stick to CSV when you can; it needs nothing.
+The debug snapshot includes managed runtime DLLs that the build copies from NuGet
+packages. On Civil 3D 2024, restart Civil 3D after changing package versions.
 
 ## Removing it
 
-```
-Setup.cmd -Remove
-```
-
-or delete `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle`. Your repo folder stays
-as it is.
+Close Civil 3D and AutoCAD, then run `Setup.cmd -Remove`.
+This removes the development bundle. For a shared copy, remove the entire
+`MyTools-Shared.bundle` folder from `%APPDATA%\Autodesk\ApplicationPlugins`.

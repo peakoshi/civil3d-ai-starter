@@ -5,34 +5,34 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Internal;
 using Autodesk.AutoCAD.Runtime;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Core.Application;
-#if !NETFRAMEWORK
-using System.Runtime.Loader;
-#endif
 
 namespace MyTools.Loader;
 
-// Loads build\Debug\MyTools.dll from memory, so the file is never locked and you
-// can rebuild while Civil 3D is open. It registers the [CommandMethod]s it finds
-// and swaps them for the new ones whenever a newer build appears.
-//
-// Civil 3D can't unload a DLL, so each reload adds a small copy to memory.
-// Restart Civil 3D now and then during a long session.
 internal static class ToolsHost
 {
     const string CommandGroup = "MYTOOLS_COMMANDS";
     static readonly string[] LoaderCommandNames = { "MYTOOLS", "MYRELOAD" };
+    static readonly Regex commandName = new Regex(@"\A[A-Za-z][A-Za-z0-9_-]{0,254}\z");
+    static readonly string year = typeof(ToolsHost).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(metadata => metadata.Key == "Civil3DYear").Value;
 
     static string repoRoot;
-    static string dllPath;
-    static string logPath;
-    static DateTime loadedBuildTime;
+    static bool hotReloadEnabled;
+    static PublishedBuild loadedBuild;
+    static PublishedBuild pendingBuild;
+    static List<Tool> tools = new List<Tool>();
+    static readonly Dictionary<string, Tool> registered = new Dictionary<string, Tool>(StringComparer.OrdinalIgnoreCase);
+    static bool registryHealthy = true;
+    static long nextRetryAt;
+    static long nextCheckAt;
     static readonly List<string> waitingMessages = new List<string>();
-    static readonly List<Tool> tools = new List<Tool>();
-    static readonly Stopwatch sinceLastCheck = Stopwatch.StartNew();
+    static readonly Stopwatch idleClock = Stopwatch.StartNew();
 
     sealed class Tool
     {
@@ -41,109 +41,167 @@ internal static class ToolsHost
         public CommandFlags Flags;
         public Type Type;
         public MethodInfo Method;
-        public CommandCallback Callback; // kept here so the garbage collector leaves it alone
+        public CommandCallback Callback; // Keep the native callback rooted.
     }
 
     public static void Start()
     {
         AcApp.Idle += OnIdle;
-
-        string contents = Path.GetDirectoryName(typeof(ToolsHost).Assembly.Location);
-        string pathFile = Path.Combine(contents, "repo-path.txt");
-        if (!File.Exists(pathFile))
+        try
         {
-            Say("MyTools: run Setup.cmd in your MyTools folder.");
-            return;
-        }
+            string contents = Path.GetDirectoryName(typeof(ToolsHost).Assembly.Location);
+            string pathFile = Path.Combine(contents, "repo-path.txt");
+            if (!LocalPath.HasFile(pathFile))
+            {
+                Say("MyTools: run Setup.cmd in your MyTools folder.");
+                return;
+            }
 
-        repoRoot = File.ReadAllText(pathFile).Trim();
-        dllPath = Path.Combine(repoRoot, "build", "Debug", "MyTools.dll");
-        logPath = Path.Combine(repoRoot, "logs", "last-run.txt");
-
+            string root = LocalPath.RequireDirectory(File.ReadAllText(pathFile).TrimEnd('\r', '\n'));
+            bool automatic = LocalPath.HasFile(Path.Combine(contents, "hot-reload.enabled"));
+            repoRoot = root;
+            hotReloadEnabled = automatic;
 #if NETFRAMEWORK
-        AppDomain.CurrentDomain.AssemblyResolve += ResolveFromBuildFolder;
+            PublishedBuild.StartResolving();
 #endif
-        Reload(force: true);
+        }
+        catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+        {
+            Say("MyTools: the configured workspace is unavailable or is not a local, unlinked folder. Run setup again.");
+        }
     }
 
     public static void Reload(bool force)
     {
-        if (dllPath == null)
+        if (repoRoot == null)
         {
-            Say("MyTools: run Setup.cmd in your MyTools folder.");
-            return;
-        }
-        if (!File.Exists(dllPath))
-        {
-            Say("MyTools: there's no build yet. Build the project, then type MYRELOAD.");
+            if (force)
+                Say("MyTools: run Setup.cmd in your MyTools folder.");
             return;
         }
 
-        DateTime buildTime = File.GetLastWriteTimeUtc(dllPath);
-        if (!force && buildTime == loadedBuildTime)
-            return;
-        loadedBuildTime = buildTime;
-
-        List<Tool> found;
         try
         {
-            found = FindTools(LoadFromBytes(dllPath));
+            PublishedBuild candidate = PublishedBuild.ReadCurrent(repoRoot, year);
+            if (candidate == null)
+            {
+                if (force)
+                    Say($"MyTools: build the project for Civil 3D {year}, then type MYRELOAD.");
+                return;
+            }
+            if (!force && registryHealthy && candidate.Id == loadedBuild?.Id)
+                return;
+
+            if (pendingBuild?.Id != candidate.Id)
+                pendingBuild = candidate;
+            var found = FindTools(pendingBuild.Load());
+            if (!TryRegister(found))
+                return;
+
+            tools = found;
+            loadedBuild = candidate;
+            pendingBuild = null;
+            registryHealthy = true;
+            nextRetryAt = 0;
+            Say($"MyTools: {tools.Count} command(s) ready from the build at " +
+                $"{candidate.PublishedAt.ToLocalTime():HH:mm:ss}. Type MYTOOLS to list them.");
         }
         catch (System.Exception ex)
         {
-            Say($"MyTools: couldn't load the latest build ({ex.Message}). Type MYRELOAD to try again.");
-            return;
+            RetryLater($"MyTools: couldn't load the build ({ex.GetType().Name}). " +
+                (registryHealthy ? "Previous commands are unchanged." : "Tools are paused."));
         }
+    }
 
-        foreach (Tool old in tools)
+    static bool TryRegister(List<Tool> candidate)
+    {
+        try
         {
-            try { Utils.RemoveCommand(CommandGroup, old.Name); }
-            catch (System.Exception) { }
+            ApplyRegistrations(candidate);
+            return true;
         }
-        tools.Clear();
-
-        foreach (Tool tool in found)
+        catch (System.Exception)
         {
-            if (LoaderCommandNames.Contains(tool.Name))
-            {
-                Say($"MyTools: skipped {tool.Name}, the loader already uses that name.");
-                continue;
-            }
-            Tool current = tool;
-            current.Callback = () => Run(current);
             try
             {
-                Utils.AddCommand(CommandGroup, current.Name, current.Name, current.Flags, current.Callback);
-                tools.Add(current);
+                ApplyRegistrations(tools);
+                registryHealthy = true;
+                RetryLater("MyTools: couldn't register the new commands. Previous commands are still active.");
             }
-            catch (System.Exception ex)
+            catch (System.Exception)
             {
-                Say($"MyTools: couldn't add {current.Name} ({ex.Message}). Another plug-in may use that name.");
+                registryHealthy = false;
+                RetryLater("MyTools: command registration could not be restored. Tools are paused. Try MYRELOAD or restart Civil 3D.");
             }
+            return false;
         }
+    }
 
-        Say($"MyTools: {tools.Count} command(s) ready from the build at " +
-            $"{buildTime.ToLocalTime():HH:mm:ss}. Type MYTOOLS to list them.");
+    static void ApplyRegistrations(List<Tool> target)
+    {
+        var desired = target.ToDictionary(tool => tool.Name, StringComparer.OrdinalIgnoreCase);
+        // Add new names first so a conflict leaves existing registrations in place.
+        foreach (Tool tool in target)
+        {
+            if (!registered.ContainsKey(tool.Name))
+                Register(tool);
+        }
+        foreach (Tool previous in registered.Values.ToArray())
+        {
+            if (desired.TryGetValue(previous.Name, out Tool next) && next.Flags == previous.Flags)
+                continue;
+
+            Utils.RemoveCommand(CommandGroup, previous.Name);
+            registered.Remove(previous.Name);
+            if (next != null)
+                Register(next);
+        }
+    }
+
+    static void Register(Tool tool)
+    {
+        string name = tool.Name;
+        tool.Callback = () =>
+        {
+            if (!registryHealthy)
+            {
+                Say("MyTools: tools are paused. Type MYRELOAD.");
+                return;
+            }
+
+            Tool active = tools.Find(item => item.Name == name);
+            if (active != null)
+                Run(active);
+        };
+        Utils.AddCommand(CommandGroup, name, name, tool.Flags, tool.Callback);
+        registered.Add(name, tool);
+    }
+
+    static void RetryLater(string message)
+    {
+        nextRetryAt = idleClock.ElapsedMilliseconds + 10000;
+        Say(message);
     }
 
     public static void PrintList()
     {
-        if (tools.Count == 0)
+        if (!registryHealthy)
+            Say("MyTools: tools are paused. Type MYRELOAD or restart Civil 3D.");
+        else if (loadedBuild == null)
+            Say(repoRoot == null
+                ? "MyTools: run Setup.cmd in your MyTools folder."
+                : "MyTools: build the project, then type MYRELOAD.");
+        else
         {
-            Say(dllPath == null
-                ? "MyTools: nothing loaded. Run Setup.cmd in your MyTools folder."
-                : "MyTools: nothing loaded yet. Build the project, then type MYRELOAD.");
-            return;
+            Say($"Your tools (build from {loadedBuild.PublishedAt.ToLocalTime():MMM d, HH:mm}):");
+            foreach (Tool tool in tools)
+                Say($"  {tool.Name,-22}{tool.Description}");
         }
 
-        Say($"Your tools (build from {loadedBuildTime.ToLocalTime():MMM d, HH:mm}):");
-        foreach (Tool tool in tools)
-            Say($"  {tool.Name,-22}{tool.Description}");
-        Say("New builds load on their own. MYRELOAD forces it.");
-        Say("Folder: " + repoRoot);
+        if (repoRoot != null)
+            Say(hotReloadEnabled ? "Automatic reload is on. MYRELOAD retries now." : "Type MYRELOAD to load a build.");
     }
 
-    // Checks about once a second, while Civil 3D is idle, for a newer build.
     static void OnIdle(object sender, EventArgs e)
     {
         Document doc = AcApp.DocumentManager.MdiActiveDocument;
@@ -151,133 +209,93 @@ internal static class ToolsHost
         {
             foreach (string message in waitingMessages)
                 doc.Editor.WriteMessage("\n" + message);
-            doc.Editor.WriteMessage("\n");
             waitingMessages.Clear();
         }
 
-        if (sinceLastCheck.ElapsedMilliseconds < 1000)
+        long now = idleClock.ElapsedMilliseconds;
+        if (!hotReloadEnabled || doc == null || now < nextCheckAt || now < nextRetryAt ||
+            !string.IsNullOrEmpty(doc.CommandInProgress))
+        {
             return;
-        sinceLastCheck.Restart();
-
-        try
-        {
-            if (dllPath == null || !File.Exists(dllPath))
-                return;
-            DateTime buildTime = File.GetLastWriteTimeUtc(dllPath);
-            if (buildTime == loadedBuildTime)
-                return;
-
-            // Give the build a moment to finish writing its files.
-            TimeSpan age = DateTime.UtcNow - buildTime;
-            if (age >= TimeSpan.Zero && age < TimeSpan.FromSeconds(2))
-                return;
-
-            if (doc != null && !string.IsNullOrEmpty(doc.CommandInProgress))
-                return;
-
-            Reload(force: false);
         }
-        catch (System.Exception ex)
-        {
-            Say("MyTools: " + ex.Message);
-        }
+
+        nextCheckAt = now + 1000;
+        Reload(force: false);
     }
 
     static void Run(Tool tool)
     {
         var timer = Stopwatch.StartNew();
-        StartLog(tool.Name);
+        string outcome = "Finished OK";
         try
         {
             object instance = tool.Method.IsStatic ? null : Activator.CreateInstance(tool.Type);
             tool.Method.Invoke(instance, null);
-            EndLog($"Finished OK in {timer.Elapsed.TotalSeconds:F1} s.");
         }
-        catch (System.Exception ex)
+        catch (System.Exception)
         {
-            System.Exception error = ex is TargetInvocationException && ex.InnerException != null
-                ? ex.InnerException
-                : ex;
-            EndLog("FAILED" + Environment.NewLine + error);
-            Say($"{tool.Name} stopped with an error: {error.Message}");
-            Say($"Details are in {logPath}");
+            outcome = "FAILED";
+            Say($"{tool.Name} stopped with an error.");
         }
+        finally
+        {
+            WriteLog($"{tool.Name}: {outcome} in {timer.Elapsed.TotalSeconds:F1} s.");
+        }
+    }
+
+    static void WriteLog(string result)
+    {
+        try
+        {
+            LocalPath.RequireDirectory(repoRoot);
+            string folder = Path.Combine(repoRoot, "logs");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "last-run.txt");
+            LocalPath.HasFile(path); // Validate the parent and any existing file.
+            File.WriteAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {result}{Environment.NewLine}");
+        }
+        catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
     }
 
     static List<Tool> FindTools(Assembly assembly)
     {
-        Type[] types;
-        try { types = assembly.GetExportedTypes(); }
-        catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray(); }
-
         var found = new Dictionary<string, Tool>(StringComparer.OrdinalIgnoreCase);
-        foreach (Type type in types)
+        foreach (Type type in assembly.GetExportedTypes())
         {
-            foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance |
+                         BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 foreach (CommandMethodAttribute attr in method.GetCustomAttributes(typeof(CommandMethodAttribute), false))
                 {
+                    if (attr.GlobalName == null || !commandName.IsMatch(attr.GlobalName))
+                        throw new InvalidDataException("Invalid command name.");
+
                     string name = attr.GlobalName.ToUpperInvariant();
-                    if (found.ContainsKey(name))
+                    if (LoaderCommandNames.Contains(name) || found.ContainsKey(name))
+                        throw new InvalidDataException($"{name} is reserved or defined more than once.");
+
+                    if (method.IsAbstract || method.ContainsGenericParameters || method.GetParameters().Length != 0 ||
+                        method.ReturnType != typeof(void) ||
+                        method.IsDefined(typeof(AsyncStateMachineAttribute), false) ||
+                        (!method.IsStatic && (type.IsAbstract || type.GetConstructor(Type.EmptyTypes) == null)))
                     {
-                        Say($"MyTools: {name} is defined twice. Using the first one.");
-                        continue;
+                        throw new InvalidDataException($"{name} needs a synchronous parameterless void method " +
+                            "and a public parameterless constructor for an instance command.");
                     }
-                    var description = (DescriptionAttribute)method
-                        .GetCustomAttributes(typeof(DescriptionAttribute), false)
-                        .FirstOrDefault();
-                    found[name] = new Tool
+
+                    var description = method.GetCustomAttribute<DescriptionAttribute>();
+                    found.Add(name, new Tool
                     {
                         Name = name,
                         Description = description?.Description ?? "",
                         Flags = attr.Flags,
                         Type = type,
                         Method = method,
-                    };
+                    });
                 }
             }
         }
-        return found.Values.OrderBy(t => t.Name).ToList();
-    }
-
-    static Assembly LoadFromBytes(string path)
-    {
-        byte[] dll = File.ReadAllBytes(path);
-        string pdbPath = Path.ChangeExtension(path, ".pdb");
-        byte[] pdb = File.Exists(pdbPath) ? File.ReadAllBytes(pdbPath) : null;
-
-#if NETFRAMEWORK
-        return pdb == null ? Assembly.Load(dll) : Assembly.Load(dll, pdb);
-#else
-        var context = new BuildFolderContext(Path.GetDirectoryName(path));
-        using var dllStream = new MemoryStream(dll);
-        if (pdb == null)
-            return context.LoadFromStream(dllStream);
-        using var pdbStream = new MemoryStream(pdb);
-        return context.LoadFromStream(dllStream, pdbStream);
-#endif
-    }
-
-    static void StartLog(string command)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(logPath));
-            File.WriteAllText(logPath,
-                $"{command}  run {DateTime.Now:yyyy-MM-dd HH:mm:ss}, build {loadedBuildTime.ToLocalTime():HH:mm:ss}" +
-                Environment.NewLine + Environment.NewLine);
-            AppDomain.CurrentDomain.SetData("MyTools.RunLog", logPath);
-        }
-        catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-        {
-            AppDomain.CurrentDomain.SetData("MyTools.RunLog", null);
-        }
-    }
-
-    static void EndLog(string result)
-    {
-        try { File.AppendAllText(logPath, Environment.NewLine + result + Environment.NewLine); }
-        catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+        return found.Values.OrderBy(tool => tool.Name, StringComparer.Ordinal).ToList();
     }
 
     static void Say(string text)
@@ -286,47 +304,6 @@ internal static class ToolsHost
         if (doc != null)
             doc.Editor.WriteMessage("\n" + text);
         else
-            waitingMessages.Add(text); // shown once a drawing is open
+            waitingMessages.Add(text);
     }
-
-#if NETFRAMEWORK
-    static readonly Dictionary<string, Assembly> resolved = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
-
-    // Extra packages your commands use are loaded from the build folder.
-    static Assembly ResolveFromBuildFolder(object sender, ResolveEventArgs args)
-    {
-        string name = new AssemblyName(args.Name).Name;
-        if (resolved.TryGetValue(name, out Assembly already))
-            return already;
-
-        string path = Path.Combine(Path.GetDirectoryName(dllPath), name + ".dll");
-        if (!File.Exists(path) || path.Equals(dllPath, StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        Assembly assembly = Assembly.Load(File.ReadAllBytes(path));
-        resolved[name] = assembly;
-        return assembly;
-    }
-#else
-    // Extra packages your commands use are loaded from the build folder.
-    // Autodesk and .NET assemblies aren't there, so they come from Civil 3D.
-    sealed class BuildFolderContext : AssemblyLoadContext
-    {
-        readonly string folder;
-
-        public BuildFolderContext(string folder) : base("MyTools " + DateTime.Now.ToString("HH:mm:ss"))
-        {
-            this.folder = folder;
-        }
-
-        protected override Assembly Load(AssemblyName name)
-        {
-            string path = Path.Combine(folder, name.Name + ".dll");
-            if (!File.Exists(path))
-                return null;
-            using var stream = new MemoryStream(File.ReadAllBytes(path));
-            return LoadFromStream(stream);
-        }
-    }
-#endif
 }

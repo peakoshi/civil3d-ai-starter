@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>false</UseWindowsForms>
+    <UseWPF>false</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="Civil3DYear" Value="2027" />
+    <Compile Include="../src/Loader/LocalPath.cs" />
+    <Compile Include="../src/Loader/PublishedBuild.cs" />
+    <Compile Include="../src/Loader/ToolsHost.cs" />
+    <Compile Include="../src/MyTools/Helpers/Csv.cs" />
+    <Compile Include="../src/MyTools/Helpers/Out.cs" />
+  </ItemGroup>
+</Project>

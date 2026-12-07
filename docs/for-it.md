@@ -1,57 +1,36 @@
 # For IT
 
-A short summary for whoever approves software.
+## Setup and installation
 
-## What setup installs
+- Install an approved Microsoft .NET SDK. Civil 3D 2024 to 2026 need SDK 8 or newer,
+  and Civil 3D 2027 needs SDK 10. Setup uses an eligible SDK already installed.
+- `Setup.cmd` runs `scripts/setup.ps1` under the user's Windows PowerShell policy.
+  Setup runs without elevation and downloads the build's Autodesk API packages
+  from NuGet if they are missing.
+- Setup stages and installs an unsigned loader and its configuration under
+  `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle`. Close Civil 3D and AutoCAD
+  during installation, updates and removal. Use `Setup.cmd -Remove` to remove it.
+- Follow your organization's approval process for unsigned Autodesk plug-ins.
+  Civil 3D applies its `SECURELOAD` and `TRUSTEDPATHS` settings to the installed
+  loader and any shared bundles.
 
-Setup runs as the user. It doesn't need admin rights and doesn't change Program Files,
-the registry or PATH.
+## Workspace trust
 
-- **.NET SDK** (Microsoft), only if a suitable one isn't already there. It goes in
-  `%LOCALAPPDATA%\Microsoft\dotnet`, downloaded with Microsoft's official
-  `dotnet-install.ps1` from `dot.net`. Civil 3D 2024 to 2026 need SDK 8 or newer, 2027
-  needs 10. If you install it machine-wide yourself, setup uses yours. Where AppLocker
-  or similar blocks programs in `%LOCALAPPDATA%`, a machine-wide install is the way to go.
-- **PowerShell**: `Setup.cmd` runs `scripts\setup.ps1` with `-ExecutionPolicy Bypass`.
-  An execution policy set by Group Policy still wins; the README has manual steps for
-  that case.
-- **A Civil 3D plug-in** in `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle`: one
-  small unsigned DLL and two text files. Civil 3D shows its usual security prompt the
-  first time, because that folder isn't a trusted location by default.
-- **Autodesk API packages** from nuget.org (`AutoCAD.NET`, `Civil3D.NET`, published by
-  Autodesk) during the first build, cached in `%USERPROFILE%\.nuget\packages`.
+The development loader reads the debug DLL and managed dependencies into memory.
+This load bypasses Civil 3D's file-based checks for those workspace DLLs.
+The loader requires a fixed local drive and rejects reparse points in the inspected
+path. Limit write access to the checkout, build output and installed configuration
+to trusted users. Those filesystem checks rely on access controls that prevent
+concurrent changes by untrusted users.
 
-Network access during setup: `dot.net`, `aka.ms`, `builds.dotnet.microsoft.com` and
-`ci.dot.net` for the SDK, and `api.nuget.org` for the Autodesk packages.
+The default requires `MYRELOAD` before it loads the tools. `-EnableHotReload`
+opts in to automatic reload from the configured workspace while Civil 3D is idle.
+Install the loader only where that workspace trust model is acceptable.
+Shared bundles use Civil 3D's standard plug-in mechanism.
 
-## What the plug-in does
+## Drawing data and diagnostics
 
-It loads the DLL the user builds in their MyTools folder and registers its commands.
-It doesn't connect to the network, run in the background outside Civil 3D, or read
-drawings on its own. Commands only run when the user types them.
-
-Two things to know:
-
-- The loader reads `build\Debug\MyTools.dll` from memory, so that DLL doesn't go through
-  SECURELOAD or TRUSTEDPATHS. Only the loader does. Anyone who can write to the user's
-  MyTools folder can put code into their Civil 3D, the same as any folder a user
-  NETLOADs from.
-- With `SECURELOAD` set to 2, Civil 3D won't load the bundle at all until you add
-  `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle\Contents` to `TRUSTEDPATHS`.
-
-Shared copies (`MyTools-Shared.bundle`) are plain Civil 3D plug-ins: an unsigned
-`MyTools.dll` plus a `PackageContents.xml`. They go through SECURELOAD like any other.
-
-## What goes to the AI
-
-Claude Code reads and writes files in the MyTools folder and sends that context to
-Anthropic under your company's Claude agreement. That includes the code, what the user
-types, and `logs\last-run.txt`, which holds what the last command printed (for example
-alignment names or point descriptions). Drawings aren't opened or sent unless the user
-does that on purpose.
-
-## Removing it
-
-Delete `%APPDATA%\Autodesk\ApplicationPlugins\MyTools.bundle` (and
-`MyTools-Shared.bundle` on coworkers' computers). Optionally delete
-`%LOCALAPPDATA%\Microsoft\dotnet` if setup installed it and nothing else uses it.
+Commands can display drawing values in the Civil 3D editor. The loader writes only
+the command name, timing and outcome to `logs/last-run.txt`. Logs written before
+this change may still contain drawing data and exception messages. Review and
+redact diagnostic output, drawings and samples before sharing their contents.

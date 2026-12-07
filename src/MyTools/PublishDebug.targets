@@ -1,0 +1,48 @@
+<Project>
+  <UsingTask TaskName="PublishMyToolsBuild" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Receipt ParameterType="System.String" Required="true" />
+      <BuildId ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Globalization" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string pending = Path.Combine(Path.GetDirectoryName(Receipt), Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            File.WriteAllText(pending, BuildId + " " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+            try
+            {
+                File.Move(pending, Receipt);
+            }
+            catch (IOException) when (File.Exists(Receipt))
+            {
+                File.Replace(pending, Receipt, null);
+            }
+        }
+        finally
+        {
+            File.Delete(pending);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PublishDebug" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(TargetPath)')" Text="The tools DLL is missing. The previous debug build is still current." />
+    <PropertyGroup>
+      <_BuildId>$([System.Guid]::NewGuid().ToString('N'))</_BuildId>
+      <_PublishedFolder>$(RepoRoot)build\$(Civil3DYear)\Debug\$(_BuildId)\</_PublishedFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DebugFiles Include="$(TargetPath)" />
+      <_DebugFiles Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+      <_DebugFiles Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DebugFiles)" DestinationFiles="@(_DebugFiles->'$(_PublishedFolder)%(DestinationSubDirectory)%(Filename)%(Extension)')" />
+    <PublishMyToolsBuild Receipt="$(RepoRoot)build\$(Civil3DYear)\Debug\current.txt" BuildId="$(_BuildId)" />
+  </Target>
+</Project>

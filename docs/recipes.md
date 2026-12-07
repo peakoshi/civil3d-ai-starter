@@ -1,8 +1,7 @@
 # Recipes
 
-Snippets for common Civil 3D jobs. Every one of them compiles against the official
-Autodesk packages for Civil 3D 2024, 2025, 2026 and 2027. They assume the usual
-setup inside a command:
+These snippets show common Civil 3D tasks. Check the API reference for your
+Civil 3D year, then build and try the command on a disposable drawing.
 
 ```csharp
 var doc = AcApp.DocumentManager.MdiActiveDocument;   // AcApp = Autodesk.AutoCAD.ApplicationServices.Application
@@ -186,21 +185,50 @@ tr.AddNewlyCreatedDBObject(text, true);
 
 ## Ask where to save a CSV, then write it
 
-Plain CSV opens in Excel and needs no extra packages. Quote any field that might
-contain a comma.
+Use Csv.Text for every drawing-derived text field and Csv.Number for finite numbers.
+Csv.Text quotes and escapes the field and prefixes formula-like values and leading
+control characters with an apostrophe. This intentionally changes those text values.
+For a lossless spreadsheet export, use a format with typed text cells. In Excel, import
+untrusted CSV text columns as Text. Spreadsheet apps may remove escaping on re-save.
 
 ```csharp
+var rows = new List<string> { "Alignment,Length" };
+foreach (ObjectId id in civil.GetAlignmentIds())
+{
+    var alignment = (Alignment)tr.GetObject(id, OpenMode.ForRead);
+    rows.Add(Csv.Text(alignment.Name) + "," + Csv.Number(alignment.Length));
+}
+
 var options = new PromptSaveFileOptions("\nSave CSV as") { Filter = "CSV file (*.csv)|*.csv" };
 PromptFileNameResult result = doc.Editor.GetFileNameForSave(options);
 if (result.Status != PromptStatus.OK)
     return;
-File.WriteAllLines(result.StringResult, rows);
-Out.Line($"Saved {result.StringResult}");
+string path = result.StringResult;
+if (string.IsNullOrWhiteSpace(path) ||
+    !string.Equals(Path.GetExtension(path), ".csv", StringComparison.OrdinalIgnoreCase))
+{
+    Out.Line("Choose a file name ending in .csv.");
+    return;
+}
 
-static string CsvField(string value) =>
-    value.Contains(",") || value.Contains("\"") || value.Contains("\n")
-        ? "\"" + value.Replace("\"", "\"\"") + "\""
-        : value;
+try
+{
+    using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+    using (var writer = new StreamWriter(stream))
+    {
+        foreach (string row in rows)
+            writer.WriteLine(row);
+    }
+    Out.Line($"Saved {rows.Count - 1} alignment(s).");
+}
+catch (IOException)
+{
+    Out.Line("Could not write the CSV. Choose a new file name in a writable folder.");
+}
+catch (UnauthorizedAccessException)
+{
+    Out.Line("Could not write the CSV. Choose a writable folder.");
+}
 ```
 
 ## Rebuild every corridor
@@ -219,6 +247,7 @@ foreach (ObjectId id in civil.CorridorCollection)
 
 The trailing space presses Enter. `_` uses the English command name in any language
 version, and `.` uses the built-in command even if someone redefined it.
+Pass a fixed command string. Use prompt APIs for user input.
 
 ```csharp
 doc.SendStringToExecute("_.REGEN ", true, false, false);

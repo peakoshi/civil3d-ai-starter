@@ -4,14 +4,20 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         year: [2024, 2025, 2026, 2027]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -20,24 +26,43 @@ jobs:
       - name: Build the shared copy
         run: dotnet build src/MyTools/MyTools.csproj -c Release -p:Civil3DYear=${{ matrix.year }} -warnaserror
 
-  setup:
+  offline-checks:
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Run setup in Windows PowerShell 5.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Check reload, validation and CSV
+        run: |
+          dotnet run --project tests/OfflineChecks.csproj
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --no-build --project tests/OfflineChecks.csproj -- --auto
+      - name: Check bundle rollback in Windows PowerShell 5.1
         shell: powershell
-        run: ./scripts/setup.ps1 -Yes
-      - name: Check the plug-in was installed
+        run: ./tests/bundle.tests.ps1
+      - name: Check build receipt publication
+        run: ./tests/publish.tests.ps1
+      - name: Install and remove a bundle in an isolated profile folder
         shell: powershell
         run: |
+          $ErrorActionPreference = 'Stop'
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'MyTools CI AppData'
+          ./scripts/setup.ps1 -Yes
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $bundle = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\MyTools.bundle'
           foreach ($file in 'PackageContents.xml', 'Contents\MyTools.Loader.dll', 'Contents\repo-path.txt') {
-              if (-not (Test-Path (Join-Path $bundle $file))) { throw "missing $file" }
+              if (-not (Test-Path -LiteralPath (Join-Path $bundle $file))) { throw "Missing $file" }
           }
-          [xml](Get-Content (Join-Path $bundle 'PackageContents.xml')) | Out-Null
+          if (Test-Path -LiteralPath (Join-Path $bundle 'Contents\hot-reload.enabled')) {
+              throw 'Setup unexpectedly enabled automatic reload.'
+          }
+          ./scripts/setup.ps1 -Remove
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath $bundle) { throw 'The bundle was not removed.' }
       - name: Build with scripts\build.cmd
         shell: cmd
         run: scripts\build.cmd -warnaserror
-      - name: Remove it again
-        shell: powershell
-        run: ./scripts/setup.ps1 -Remove

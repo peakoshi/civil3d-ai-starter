@@ -4,7 +4,13 @@
   <PropertyGroup>
     <AssemblyName>MyTools</AssemblyName>
     <RootNamespace>MyTools</RootNamespace>
-    <OutputPath>$(RepoRoot)build\$(Configuration)\</OutputPath>
+    <OutputPath>$(RepoRoot)build\$(Civil3DYear)\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <_CompileId>$([System.Guid]::NewGuid().ToString('N'))</_CompileId>
+    <OutputPath>$(OutputPath)work\$(_CompileId)\</OutputPath>
+    <IntermediateOutputPath>obj\$(Civil3DYear)\$(Configuration)\$(_CompileId)\</IntermediateOutputPath>
     <!-- Copy any extra packages you add (for example an Excel library) next to MyTools.dll. -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
@@ -12,6 +18,7 @@
   <!-- ExcludeAssets="runtime" keeps Autodesk's DLLs out of the build folder: Civil 3D already has them. -->
   <ItemGroup>
     <PackageReference Include="AutoCAD.NET" Version="$(AutoCADPackageVersion)" ExcludeAssets="runtime" />
+    <AssemblyMetadata Include="Civil3DYear" Value="$(Civil3DYear)" />
     <PackageReference Include="Civil3D.NET" Version="$(Civil3DPackageVersion)" ExcludeAssets="runtime" />
   </ItemGroup>
 
@@ -29,16 +36,13 @@
   </Target>
 
   <!--
-    Release builds also produce build\Share\MyTools-Shared.bundle. Copy that folder into
+    Release builds also produce build\YEAR\Share\MyTools-Shared.bundle. Copy that folder into
     a coworker's %APPDATA%\Autodesk\ApplicationPlugins and Civil 3D loads the tools
     every time it starts.
   -->
-  <ItemGroup>
-    <None Include="SharePackageContents.template.xml" />
-  </ItemGroup>
   <Target Name="MakeShareBundle" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
-      <_ShareDir>$(RepoRoot)build\Share\MyTools-Shared.bundle\</_ShareDir>
+      <_ShareDir>$(RepoRoot)build\$(Civil3DYear)\Share\MyTools-Shared.bundle\</_ShareDir>
       <_SharePackageXml>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\SharePackageContents.template.xml').Replace('@SERIES@', '$(AutoCADSeries)'))</_SharePackageXml>
     </PropertyGroup>
     <ItemGroup>
@@ -48,5 +52,7 @@
     <Copy SourceFiles="@(_ShareFiles)" DestinationFolder="$(_ShareDir)Contents" />
     <WriteLinesToFile File="$(_ShareDir)PackageContents.xml" Lines="$([MSBuild]::Escape($(_SharePackageXml)))" Overwrite="true" />
   </Target>
+
+  <Import Project="PublishDebug.targets" />
 
 </Project>

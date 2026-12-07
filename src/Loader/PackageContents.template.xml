@@ -3,7 +3,7 @@
     SchemaVersion="1.0"
     AppVersion="1.0.0"
     Name="MyTools"
-    Description="Loads your MyTools commands into Civil 3D and picks up each new build."
+    Description="Loads your MyTools commands into Civil 3D."
     Author="civil3d-ai-starter"
     ProductCode="{FA3F606E-14B8-4366-8D5E-BA2115667B0E}">
   <Components>

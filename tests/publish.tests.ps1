@@ -54,6 +54,7 @@ try {
     [IO.File]::Delete($dependency)
     $failureOutput = & dotnet msbuild $project -nologo -v:quiet -t:Build -p:Civil3DYear=2025
     Assert ($LASTEXITCODE -ne 0 -and "$failureOutput" -match 'More\.dll') 'A missing dependency did not fail publication.'
+    $global:LASTEXITCODE = 0
     Assert ([IO.File]::ReadAllText($oldReceipt) -ceq $second) 'A partial snapshot got a current receipt.'
     Write-Host 'Build publication checks passed: year isolation, atomic receipt replacement, and missing dependency rejection.'
 } finally {

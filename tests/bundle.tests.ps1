@@ -14,7 +14,7 @@ function Expect-Failure([scriptblock]$Action, [string]$Message) {
     throw "Expected failure: $Message"
 }
 
-$root = Join-Path $env:TEMP ('MyTools-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) ('MyTools-' + [guid]::NewGuid().ToString('N'))
 $repo = Join-Path $root 'repo [checked]'
 $source = Join-Path $root 'source [checked]'
 $parent = Join-Path $root 'plugins [checked]'

@@ -5,7 +5,7 @@ function Assert($condition, $message) {
     if (-not $condition) { throw $message }
 }
 
-$root = Join-Path $env:TEMP ('MyTools-publish-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) ('MyTools-publish-' + [guid]::NewGuid().ToString('N'))
 try {
     [IO.Directory]::CreateDirectory($root) | Out-Null
     $project = Join-Path $root 'test.proj'

@@ -3,7 +3,8 @@
   <PropertyGroup>
     <AssemblyName>MyTools.Loader</AssemblyName>
     <RootNamespace>MyTools.Loader</RootNamespace>
-    <_LoaderRoot>$(RepoRoot)build\$(Civil3DYear)\</_LoaderRoot>
+    <!-- Relative on purpose: MSBuild can't handle an apostrophe in an absolute output path. -->
+    <_LoaderRoot>..\..\build\$(Civil3DYear)\</_LoaderRoot>
     <_LoaderRoot Condition="'$(SetupBuildId)' != ''">$(_LoaderRoot)setup-$(SetupBuildId)\</_LoaderRoot>
     <OutputPath>$(_LoaderRoot)Loader\$(Configuration)\</OutputPath>
     <BundleDir>$(_LoaderRoot)MyTools.bundle\</BundleDir>

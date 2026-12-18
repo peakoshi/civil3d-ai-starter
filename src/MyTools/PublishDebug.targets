@@ -35,7 +35,7 @@
     <Error Condition="!Exists('$(TargetPath)')" Text="The tools DLL is missing. The previous debug build is still current." />
     <PropertyGroup>
       <_BuildId>$([System.Guid]::NewGuid().ToString('N'))</_BuildId>
-      <_PublishedFolder>$(RepoRoot)build\$(Civil3DYear)\Debug\$(_BuildId)\</_PublishedFolder>
+      <_PublishedFolder>$([MSBuild]::Escape($(RepoRoot)))build\$(Civil3DYear)\Debug\$(_BuildId)\</_PublishedFolder>
     </PropertyGroup>
     <ItemGroup>
       <_DebugFiles Include="$(TargetPath)" />

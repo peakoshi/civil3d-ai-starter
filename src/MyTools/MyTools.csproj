@@ -4,7 +4,8 @@
   <PropertyGroup>
     <AssemblyName>MyTools</AssemblyName>
     <RootNamespace>MyTools</RootNamespace>
-    <OutputPath>$(RepoRoot)build\$(Civil3DYear)\$(Configuration)\</OutputPath>
+    <!-- Relative on purpose: MSBuild can't handle an apostrophe in an absolute output path. -->
+    <OutputPath>..\..\build\$(Civil3DYear)\$(Configuration)\</OutputPath>
     <!-- Copy any extra packages you add (for example an Excel library) next to MyTools.dll. -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>

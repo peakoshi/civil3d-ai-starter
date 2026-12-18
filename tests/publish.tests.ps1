@@ -5,7 +5,7 @@ function Assert($condition, $message) {
     if (-not $condition) { throw $message }
 }
 
-$root = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) ('MyTools-publish-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) ("MyTools' publish-" + [guid]::NewGuid().ToString('N'))
 try {
     [IO.Directory]::CreateDirectory($root) | Out-Null
     $project = Join-Path $root 'test.proj'
@@ -64,7 +64,11 @@ try {
             Assert ($LASTEXITCODE -eq 0 -and "$copies".Trim() -eq 'true') "The $configuration build for $year leaves out package DLLs."
         }
     }
-    Write-Host 'Build publication checks passed: year isolation, atomic receipt replacement, missing dependency rejection, and package DLLs in every build.'
+    foreach ($project in $tools, (Join-Path (Split-Path -Parent $PSScriptRoot) 'src\Loader\Loader.csproj')) {
+        $output = & dotnet msbuild $project -nologo -getProperty:OutputPath -p:Civil3DYear=2026
+        Assert ($LASTEXITCODE -eq 0 -and $output -and -not [IO.Path]::IsPathRooted("$output".Trim())) "An apostrophe in the workspace path would break $project."
+    }
+    Write-Host 'Build publication checks passed: year isolation, atomic receipt replacement, missing dependency rejection, package DLLs in every build, and apostrophes in paths.'
 } finally {
     if (Test-Path -LiteralPath $root) {
         Assert-MyToolsTree $root

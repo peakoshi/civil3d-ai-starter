@@ -40,7 +40,7 @@ and type `MYRELOAD` in Civil 3D. For a new command, describe which drawing
 objects it should work on and what to do when data is missing.
 
 To opt in to automatic reload, run
-`.\scripts\setup.ps1 -EnableHotReload` with Civil 3D closed. Only use this mode
+`.\Setup.cmd -EnableHotReload` with Civil 3D closed. Only use this mode
 on a local checkout where you trust everyone with write access.
 
 - `MYTOOLS` lists your commands and the reload mode.

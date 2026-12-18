@@ -4,7 +4,8 @@
 
 - Install an approved Microsoft .NET SDK. Civil 3D 2024 to 2026 need SDK 8 or newer,
   and Civil 3D 2027 needs SDK 10. Setup uses an eligible SDK already installed.
-- `Setup.cmd` runs `scripts/setup.ps1` under the user's Windows PowerShell policy.
+- `Setup.cmd` runs `scripts/setup.ps1` in Windows PowerShell with `-ExecutionPolicy Bypass`
+  for that process only. An execution policy set through Group Policy still applies.
   Setup runs without elevation and downloads the build's Autodesk API packages
   from NuGet if they are missing.
 - Setup stages and installs an unsigned loader and its configuration under

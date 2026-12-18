@@ -8,7 +8,7 @@ description: Use when the user asks to install MyTools or troubleshoot the loade
 1. Show the source revision, workspace path and plug-in destination. Explain
    that the first build may download Autodesk API packages from NuGet. Obtain
    approval before running setup, installing software or changing the plug-in.
-2. Ask the user to close Civil 3D and AutoCAD. Run `.\scripts\setup.ps1`
+2. Ask the user to close Civil 3D and AutoCAD. Run `.\Setup.cmd`
    interactively. Keep manual reload unless the user explicitly opts in to
    `-EnableHotReload` for a trusted checkout.
 3. If the SDK is missing or policy blocks setup, ask the user to follow their

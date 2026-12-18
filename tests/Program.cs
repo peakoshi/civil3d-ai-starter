@@ -127,7 +127,8 @@ internal static class Program
 
             TestPaths();
             TestCsv();
-            Console.WriteLine("Offline checks passed: manual reload, recovery, command validation, private logs, path guards, and CSV.");
+            TestElevationInUcs();
+            Console.WriteLine("Offline checks passed: manual reload, recovery, command validation, private logs, path guards, CSV, and picks in a UCS.");
         }
         finally
         {
@@ -185,6 +186,19 @@ internal static class Program
         try { Csv.Number(double.NaN); }
         catch (ArgumentOutOfRangeException) { return; }
         throw new InvalidOperationException("Non-finite CSV number was accepted.");
+    }
+
+    static void TestElevationInUcs()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        Ask.Picked = new Autodesk.Civil.DatabaseServices.Surface { Name = "EG", Elevation = (x, y) => x + y / 1000 };
+        doc.Editor.CurrentUserCoordinateSystem = new Autodesk.AutoCAD.Geometry.Matrix3d(90, 5000, 2000);
+        doc.Editor.Picks.Enqueue(new Autodesk.AutoCAD.Geometry.Point3d(10, 20, 0));
+        doc.Editor.Messages.Clear();
+        new MyTools.Commands.SurfaceElevation().Run();
+        string output = string.Join("\n", doc.Editor.Messages);
+        Assert(output.Contains("E 4980.00, N 2010.00: elevation 4982.01"),
+            "MYELEVATION did not convert the picked point from the current UCS:" + output);
     }
 
     static string NewBuild() => Directory.CreateDirectory(Path.Combine(debug, Guid.NewGuid().ToString("N"))).FullName;

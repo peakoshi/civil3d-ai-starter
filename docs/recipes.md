@@ -264,3 +264,12 @@ if (alignmentId.IsNull) return;                         // they pressed Esc
 ObjectId[] pipeIds = Ask.PickMany<Pipe>("Select pipes:");   // other objects are ignored
 if (!Ask.YesNo($"Change {pipeIds.Length} pipe(s)?")) return;
 ```
+
+`GetPoint` answers in the current UCS. Convert the point to world coordinates before
+using it with surfaces, alignments or COGO points.
+
+```csharp
+PromptPointResult pick = doc.Editor.GetPoint("\nClick a point:");
+if (pick.Status != PromptStatus.OK) return;
+Point3d point = pick.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem);
+```

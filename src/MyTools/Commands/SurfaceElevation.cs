@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
 using Autodesk.Civil;
 using Autodesk.Civil.DatabaseServices;
@@ -36,10 +37,12 @@ public class SurfaceElevation
                 if (result.Status != PromptStatus.OK)
                     break;
 
+                // GetPoint answers in the current UCS. Surfaces use world coordinates.
+                Point3d point = result.Value.TransformBy(doc.Editor.CurrentUserCoordinateSystem);
                 try
                 {
-                    double z = surface.FindElevationAtXY(result.Value.X, result.Value.Y);
-                    Out.Line($"  E {result.Value.X:F2}, N {result.Value.Y:F2}: elevation {z:F2}");
+                    double z = surface.FindElevationAtXY(point.X, point.Y);
+                    Out.Line($"  E {point.X:F2}, N {point.Y:F2}: elevation {z:F2}");
                 }
                 catch (PointNotOnEntityException)
                 {

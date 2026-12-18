@@ -10,6 +10,7 @@
     <Compile Include="../src/Loader/LocalPath.cs" />
     <Compile Include="../src/Loader/PublishedBuild.cs" />
     <Compile Include="../src/Loader/ToolsHost.cs" />
+    <Compile Include="../src/MyTools/Commands/SurfaceElevation.cs" />
     <Compile Include="../src/MyTools/Helpers/Csv.cs" />
     <Compile Include="../src/MyTools/Helpers/Out.cs" />
   </ItemGroup>

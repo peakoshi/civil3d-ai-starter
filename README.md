@@ -2,8 +2,14 @@
 
 [![Build](https://github.com/peakoshi/civil3d-ai-starter/actions/workflows/build.yml/badge.svg)](https://github.com/peakoshi/civil3d-ai-starter/actions/workflows/build.yml)
 
-Build custom Civil 3D commands in C# and reload them without restarting Civil 3D.
-The starter includes working examples and recipes for common drawing tasks.
+Build custom Civil 3D commands in C# and reload them inside your open drawing after a one-time setup, without restarting Civil 3D.
+The starter includes working command examples, recipes for common drawing tasks, and manual `MYRELOAD` by default (with opt-in automatic reload).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/workflow-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/workflow-light.png">
+  <img alt="Civil 3D AI Starter build and MYRELOAD workflow with 2024 to 2027 SDK matrix" src="docs/workflow-light.png" width="100%">
+</picture>
 
 | Civil 3D | Plug-in runtime | .NET SDK |
 | --- | --- | --- |
@@ -11,8 +17,7 @@ The starter includes working examples and recipes for common drawing tasks.
 | 2025 and 2026 | .NET 8 | 8 or newer |
 | 2027 | .NET 10 | 10 or newer |
 
-Windows CI compiles the projects and runs offline checks. Try new commands on a
-disposable drawing in your Civil 3D version before using them on a project.
+Windows CI compiles all four Civil 3D target years and runs offline reload, bundle, and build-receipt checks. Live drawing behavior is separate from CI: test new commands on a disposable drawing in your installed Civil 3D version before using them on a project.
 
 ## Set up
 

@@ -5,14 +5,14 @@
     <AssemblyName>MyTools</AssemblyName>
     <RootNamespace>MyTools</RootNamespace>
     <OutputPath>$(RepoRoot)build\$(Civil3DYear)\$(Configuration)\</OutputPath>
+    <!-- Copy any extra packages you add (for example an Excel library) next to MyTools.dll. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <_CompileId>$([System.Guid]::NewGuid().ToString('N'))</_CompileId>
     <OutputPath>$(OutputPath)work\$(_CompileId)\</OutputPath>
     <IntermediateOutputPath>obj\$(Civil3DYear)\$(Configuration)\$(_CompileId)\</IntermediateOutputPath>
-    <!-- Copy any extra packages you add (for example an Excel library) next to MyTools.dll. -->
-    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <!-- ExcludeAssets="runtime" keeps Autodesk's DLLs out of the build folder: Civil 3D already has them. -->

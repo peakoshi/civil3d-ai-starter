@@ -56,7 +56,15 @@ try {
     Assert ($LASTEXITCODE -ne 0 -and "$failureOutput" -match 'More\.dll') 'A missing dependency did not fail publication.'
     $global:LASTEXITCODE = 0
     Assert ([IO.File]::ReadAllText($oldReceipt) -ceq $second) 'A partial snapshot got a current receipt.'
-    Write-Host 'Build publication checks passed: year isolation, atomic receipt replacement, and missing dependency rejection.'
+
+    $tools = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\MyTools\MyTools.csproj'
+    foreach ($configuration in 'Debug', 'Release') {
+        foreach ($year in 2025, 2026, 2027) {
+            $copies = & dotnet msbuild $tools -nologo -getProperty:CopyLocalLockFileAssemblies "-p:Configuration=$configuration" "-p:Civil3DYear=$year"
+            Assert ($LASTEXITCODE -eq 0 -and "$copies".Trim() -eq 'true') "The $configuration build for $year leaves out package DLLs."
+        }
+    }
+    Write-Host 'Build publication checks passed: year isolation, atomic receipt replacement, missing dependency rejection, and package DLLs in every build.'
 } finally {
     if (Test-Path -LiteralPath $root) {
         Assert-MyToolsTree $root

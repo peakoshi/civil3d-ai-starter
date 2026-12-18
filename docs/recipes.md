@@ -214,7 +214,8 @@ if (string.IsNullOrWhiteSpace(path) ||
 try
 {
     using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
-    using (var writer = new StreamWriter(stream))
+    // The byte order mark lets Excel read accented names when the file is double-clicked.
+    using (var writer = new StreamWriter(stream, new UTF8Encoding(true)))
     {
         foreach (string row in rows)
             writer.WriteLine(row);

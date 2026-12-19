@@ -81,7 +81,10 @@ try {
     if ($EnableHotReload) {
         Write-Host 'Automatic reload will run builds from this folder. Proceed only if you trust everyone who can write here.'
     }
-    if (-not $Yes -and (Read-Host 'Build and install? [y/N]') -notmatch '^(y|yes)$') { exit 0 }
+    if (-not $Yes) {
+        [string]$answer = Read-Host 'Build and install? [y/N]'
+        if ($answer -notmatch '^(y|yes)$') { exit 0 }
+    }
 
     $buildRoot = Get-MyToolsDirectory (Join-Path $repo "build\$year") -Create
     $setupId = [guid]::NewGuid().ToString('N')

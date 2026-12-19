@@ -8,6 +8,8 @@ dotnet run --project tests/OfflineChecks.csproj
 dotnet run --no-build --project tests/OfflineChecks.csproj -- --auto
 powershell -NoProfile -File tests/bundle.tests.ps1
 pwsh -NoProfile -File tests/publish.tests.ps1
+powershell -NoProfile -File tests/setup.tests.ps1
+pwsh -NoProfile -File tests/setup.tests.ps1
 ```
 
 The checks inject a failed bundle rename, a missing dependency, malformed

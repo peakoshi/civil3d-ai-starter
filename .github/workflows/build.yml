@@ -46,6 +46,11 @@ jobs:
         run: ./tests/bundle.tests.ps1
       - name: Check build receipt publication
         run: ./tests/publish.tests.ps1
+      - name: Check setup confirmation, including closed input
+        run: |
+          powershell -NoProfile -File tests/setup.tests.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File tests/setup.tests.ps1
       - name: Install and remove a bundle in an isolated profile folder
         shell: powershell
         run: |

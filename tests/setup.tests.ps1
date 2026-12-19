@@ -1,3 +1,4 @@
+#Requires -Version 7.2
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $root = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) ('MyTools-confirm-' + [guid]::NewGuid().ToString('N'))
@@ -5,7 +6,7 @@ $scripts = Join-Path $root 'scripts'
 
 function Test-Answer([string]$Reply, [bool]$Proceed, [switch]$Closed, [switch]$Yes) {
     $info = [Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = (Get-Process -Id $PID).Path
+    $info.FileName = $engine
     $info.Arguments = '-NoProfile -File scripts\setup.ps1 -EnableHotReload'
     if ($Yes) { $info.Arguments += ' -Yes' }
     $info.WorkingDirectory = $root
@@ -13,6 +14,8 @@ function Test-Answer([string]$Reply, [bool]$Proceed, [switch]$Closed, [switch]$Y
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardInput = $true
+    # A UTF-8 preamble on the pipe would turn the first "y" into a different answer.
+    $info.StandardInputEncoding = [Text.Encoding]::ASCII
     $info.RedirectStandardOutput = $true
     $child = [Diagnostics.Process]::Start($info)
     try {
@@ -37,13 +40,15 @@ function Get-MyToolsDirectory([string]`$Path, [switch]`$Create, [switch]`$AllowM
     if (`$Create) { Write-Host 'BUILD REQUESTED'; exit 0 }
 }
 "@ | Set-Content -LiteralPath (Join-Path $scripts 'bundle.ps1') -Encoding ascii
-    Test-Answer '' $false -Closed
-    Test-Answer '' $false
-    Test-Answer 'n' $false
-    Test-Answer 'y' $true
-    Test-Answer 'YES' $true
-    Test-Answer '' $true -Closed -Yes
-    Write-Host 'Setup confirmation checks passed.'
+    foreach ($engine in 'powershell.exe', 'pwsh.exe') {
+        Test-Answer '' $false -Closed
+        Test-Answer '' $false
+        Test-Answer 'n' $false
+        Test-Answer 'y' $true
+        Test-Answer 'YES' $true
+        Test-Answer '' $true -Closed -Yes
+        Write-Host "Setup confirmation checks passed in $engine."
+    }
 } finally {
     if (Test-Path -LiteralPath $root) {
         . (Join-Path $repo 'scripts\bundle.ps1')

@@ -51,8 +51,7 @@
       <_ShareFiles Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
     </ItemGroup>
     <RemoveDir Directories="$(_ShareDir)" />
-    <Copy SourceFiles="@(_ShareFiles)"
-          DestinationFiles="@(_ShareFiles->'$(_ShareDir)Contents\%(DestinationSubDirectory)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(_ShareFiles)" DestinationFolder="$(_ShareDir)Contents\%(_ShareFiles.DestinationSubDirectory)" />
     <WriteLinesToFile File="$(_ShareDir)PackageContents.xml" Lines="$([MSBuild]::Escape($(_SharePackageXml)))" Overwrite="true" />
   </Target>
 

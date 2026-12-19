@@ -47,10 +47,12 @@
       <_SharePackageXml>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\SharePackageContents.template.xml').Replace('@SERIES@', '$(AutoCADSeries)'))</_SharePackageXml>
     </PropertyGroup>
     <ItemGroup>
-      <_ShareFiles Include="$(OutDir)*.dll" />
+      <_ShareFiles Include="$(TargetPath)" />
+      <_ShareFiles Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
     </ItemGroup>
     <RemoveDir Directories="$(_ShareDir)" />
-    <Copy SourceFiles="@(_ShareFiles)" DestinationFolder="$(_ShareDir)Contents" />
+    <Copy SourceFiles="@(_ShareFiles)"
+          DestinationFiles="@(_ShareFiles->'$(_ShareDir)Contents\%(DestinationSubDirectory)%(Filename)%(Extension)')" />
     <WriteLinesToFile File="$(_ShareDir)PackageContents.xml" Lines="$([MSBuild]::Escape($(_SharePackageXml)))" Overwrite="true" />
   </Target>
 

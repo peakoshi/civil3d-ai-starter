@@ -15,25 +15,33 @@ jobs:
       matrix:
         year: [2024, 2025, 2026, 2027]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
       - name: Build for Civil 3D ${{ matrix.year }}
         run: dotnet build MyTools.sln -p:Civil3DYear=${{ matrix.year }} -warnaserror
       - name: Build the shared copy
-        run: dotnet build src/MyTools/MyTools.csproj -c Release -p:Civil3DYear=${{ matrix.year }} -warnaserror
+        run: |
+          $root = 'build\${{ matrix.year }}'
+          New-Item -ItemType Directory -Force "$root\Release" | Out-Null
+          Set-Content "$root\Release\RemovedPackage.dll" 'stale'
+          dotnet build src/MyTools/MyTools.csproj -c Release -p:Civil3DYear=${{ matrix.year }} -warnaserror
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $contents = "$root\Share\MyTools-Shared.bundle\Contents"
+          if (-not (Test-Path "$contents\MyTools.dll")) { throw 'Missing tools DLL.' }
+          if (Test-Path "$contents\RemovedPackage.dll") { throw 'A removed package was bundled.' }
 
   offline-checks:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
       - name: Check reload, validation and CSV
